@@ -18,8 +18,6 @@ A small, rebuildable base for an agentic software factory on one server, no GPU 
 ## Install
 
 ```bash
-git clone <your repository> software-factory
-cd software-factory
 ./install.sh
 ./factory test
 ```
