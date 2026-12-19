@@ -72,7 +72,7 @@ Git holds the setup. It does not hold `.env` or the agents' data, so copy those 
 
 ## Good to know
 
-- Agents run commands inside their container without asking. They also have internet access and can read the Copilot token. Do not give them production credentials.
+- Agents run commands inside their container without asking. They also have internet access and can read the AI provider token. Do not give them production credentials.
 - To upgrade, change `versions.env`, then run `./factory backup && ./factory up && ./factory test`.
-- To use the Claude API instead of Copilot, pick the `default` agent on the web page and add an Anthropic key to it. That is billed separately.
+- To use the Claude API, set `ANTHROPIC_API_KEY` in `.env` and run `./factory up && ./factory test`. This adds a `claude` agent, billed per use by Anthropic. Choose between agents on the web page (pick the `default` agent for Claude and add an Anthropic key to it).
 - `./factory help` lists every command.

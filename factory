@@ -26,19 +26,31 @@ api_key() { agent cat /home/openhands/.openhands/agent-canvas/api-key.txt; }
 
 port() { local p; p=$(setting FACTORY_PORT); echo "${p:-8000}"; }
 
+claude_model() { local m; m=$(setting CLAUDE_MODEL_ID); echo "${m:-claude-sonnet-5-5}"; }
+
+# One-token request. The key goes in on stdin, so it never shows in `ps`.
+claude_answers() {
+  printf 'header = "x-api-key: %s"\n' "$(setting ANTHROPIC_API_KEY)" |
+    curl -sS --fail-with-body --max-time 60 --config - https://api.anthropic.com/v1/messages \
+      -H "anthropic-version: 2023-06-01" -H "content-type: application/json" \
+      -d "{\"model\":\"$(claude_model)\",\"max_tokens\":1,\"messages\":[{\"role\":\"user\",\"content\":\"ping\"}]}"
+}
+
 require_commit() {
   git rev-parse --verify -q main >/dev/null || die "this folder needs a 'main' branch with a commit first."
 }
 
 cmd_up() {
-  [ -n "$(setting COPILOT_GITHUB_TOKEN)" ] || echo "Note: COPILOT_GITHUB_TOKEN is empty in .env, so Copilot cannot answer yet."
+  [ -n "$(setting COPILOT_GITHUB_TOKEN)$(setting ANTHROPIC_API_KEY)" ] ||
+    echo "Note: .env has no Copilot token and no Claude key, so no agent can answer yet."
   compose build
   if ! compose up --detach --wait --wait-timeout 300 --remove-orphans; then
     compose logs --tail 20
     die "a service did not start; its last messages are above."
   fi
   OPENHANDS_KEY=$(api_key) FACTORY_PORT=$(port) JIRA_URL=$(setting JIRA_URL) \
-    COPILOT_MODEL_ID=$(setting COPILOT_MODEL_ID) python3 scripts/configure.py
+    COPILOT_MODEL_ID=$(setting COPILOT_MODEL_ID) ANTHROPIC_API_KEY=$(setting ANTHROPIC_API_KEY) \
+    CLAUDE_MODEL_ID=$(claude_model) python3 scripts/configure.py
   if git rev-parse --verify -q main >/dev/null; then cmd_sync; fi
   echo
   cmd_open
@@ -79,7 +91,9 @@ cmd_test() {
   }
   check "OpenHands is healthy" curl -fsS --noproxy '*' -o /dev/null "http://127.0.0.1:$(port)/health"
   check "Copilot CLI is installed" agent copilot --version
-  check "Copilot answers (uses a little credit)" agent sh -c 'cd /tmp && copilot -p "Reply with the single word OK." --no-ask-user'
+  [ -z "$(setting COPILOT_GITHUB_TOKEN)" ] ||
+    check "Copilot answers (uses a little credit)" agent sh -c 'cd /tmp && copilot -p "Reply with the single word OK." --no-ask-user'
+  [ -z "$(setting ANTHROPIC_API_KEY)" ] || check "Claude API answers (uses a few tokens)" claude_answers
   [ -z "$(setting JIRA_URL)" ] || check "Jira answers" atlassian_search jira_search jql "created >= -365d"
   [ -z "$(setting CONFLUENCE_URL)" ] || [ -z "$(setting JIRA_URL)" ] ||
     check "Confluence answers" atlassian_search confluence_search query "type = page"

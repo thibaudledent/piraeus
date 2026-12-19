@@ -10,7 +10,6 @@ import urllib.error
 import urllib.request
 
 BASE = f"http://127.0.0.1:{os.environ.get('FACTORY_PORT') or 8000}"
-PROFILE = "copilot"
 
 
 def call(method, path, body=None):
@@ -32,21 +31,31 @@ def call(method, path, body=None):
         raise SystemExit(f"OpenHands refused {method} {path}: {error.code} {error.read().decode()[:500]}")
 
 
-def main():
+def save_agent(name, config):
     profiles = call("GET", "/api/agent-profiles")["profiles"]
-    first_time = PROFILE not in {p["name"] for p in profiles}
+    first_time = name not in {p["name"] for p in profiles}
+    call("POST", f"/api/agent-profiles/{name}", config)
+    if first_time:  # later on, respect whichever agent you picked in the UI
+        profiles = call("GET", "/api/agent-profiles")["profiles"]
+        profile_id = next(p["id"] for p in profiles if p["name"] == name)
+        call("POST", f"/api/agent-profiles/{profile_id}/activate")
+    print(f"Agent profile '{name}' is ready.")
 
-    call("POST", f"/api/agent-profiles/{PROFILE}", {
+
+def main():
+    save_agent("copilot", {
         "agent_kind": "acp",
         "acp_server": "custom",
         "acp_command": "copilot --acp --stdio",
         "acp_model": os.environ.get("COPILOT_MODEL_ID") or None,
     })
-    if first_time:  # later on, respect whichever agent you picked in the UI
-        profiles = call("GET", "/api/agent-profiles")["profiles"]
-        profile_id = next(p["id"] for p in profiles if p["name"] == PROFILE)
-        call("POST", f"/api/agent-profiles/{profile_id}/activate")
-    print("Agent profile 'copilot' is ready.")
+
+    # OpenHands' own open-source agent, with Claude as its model.
+    key = os.environ.get("ANTHROPIC_API_KEY")
+    if key:
+        model = "anthropic/" + os.environ["CLAUDE_MODEL_ID"]
+        call("POST", "/api/profiles/claude", {"llm": {"model": model, "api_key": key}})
+        save_agent("claude", {"agent_kind": "openhands", "llm_profile_ref": "claude"})
 
     # null removes the entry, so clearing JIRA_URL also unplugs the connector.
     enabled = bool(os.environ.get("JIRA_URL"))
