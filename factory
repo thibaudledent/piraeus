@@ -36,13 +36,22 @@ claude_answers() {
       -d "{\"model\":\"$(claude_model)\",\"max_tokens\":1,\"messages\":[{\"role\":\"user\",\"content\":\"ping\"}]}"
 }
 
+# One-token request. The key goes in on stdin, so it never shows in `ps`.
+bedrock_answers() {
+  printf 'header = "Authorization: Bearer %s"\n' "$(setting AWS_BEARER_TOKEN_BEDROCK)" |
+    curl -sS --fail-with-body --max-time 60 --config - \
+      "https://bedrock-runtime.$(setting AWS_REGION).amazonaws.com/model/$(setting BEDROCK_MODEL_ID)/converse" \
+      -H "content-type: application/json" \
+      -d '{"messages":[{"role":"user","content":[{"text":"ping"}]}],"inferenceConfig":{"maxTokens":1}}'
+}
+
 require_commit() {
   git rev-parse --verify -q main >/dev/null || die "this folder needs a 'main' branch with a commit first."
 }
 
 cmd_up() {
-  [ -n "$(setting COPILOT_GITHUB_TOKEN)$(setting ANTHROPIC_API_KEY)" ] ||
-    echo "Note: .env has no Copilot token and no Claude key, so no agent can answer yet."
+  [ -n "$(setting COPILOT_GITHUB_TOKEN)$(setting ANTHROPIC_API_KEY)$(setting AWS_BEARER_TOKEN_BEDROCK)" ] ||
+    echo "Note: .env has no Copilot token and no Claude or Bedrock key, so no agent can answer yet."
   compose build
   if ! compose up --detach --wait --wait-timeout 300 --remove-orphans; then
     compose logs --tail 20
@@ -50,7 +59,8 @@ cmd_up() {
   fi
   OPENHANDS_KEY=$(api_key) FACTORY_PORT=$(port) JIRA_URL=$(setting JIRA_URL) \
     COPILOT_MODEL_ID=$(setting COPILOT_MODEL_ID) ANTHROPIC_API_KEY=$(setting ANTHROPIC_API_KEY) \
-    CLAUDE_MODEL_ID=$(claude_model) python3 scripts/configure.py
+    CLAUDE_MODEL_ID=$(claude_model) \
+    AWS_BEARER_TOKEN_BEDROCK=$(setting AWS_BEARER_TOKEN_BEDROCK) BEDROCK_MODEL_ID=$(setting BEDROCK_MODEL_ID) python3 scripts/configure.py
   if git rev-parse --verify -q main >/dev/null; then cmd_sync; fi
   echo
   cmd_open
@@ -94,6 +104,7 @@ cmd_test() {
   [ -z "$(setting COPILOT_GITHUB_TOKEN)" ] ||
     check "Copilot answers (uses a little credit)" agent sh -c 'cd /tmp && copilot -p "Reply with the single word OK." --no-ask-user'
   [ -z "$(setting ANTHROPIC_API_KEY)" ] || check "Claude API answers (uses a few tokens)" claude_answers
+  [ -z "$(setting AWS_BEARER_TOKEN_BEDROCK)" ] || check "Bedrock answers (uses a few tokens)" bedrock_answers
   [ -z "$(setting JIRA_URL)" ] || check "Jira answers" atlassian_search jira_search jql "created >= -365d"
   [ -z "$(setting CONFLUENCE_URL)" ] || [ -z "$(setting JIRA_URL)" ] ||
     check "Confluence answers" atlassian_search confluence_search query "type = page"

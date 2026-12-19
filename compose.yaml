@@ -14,6 +14,9 @@ services:
       - "127.0.0.1:${FACTORY_PORT:-8000}:8000"
     environment:
       COPILOT_GITHUB_TOKEN: ${COPILOT_GITHUB_TOKEN:-}
+      AWS_BEARER_TOKEN_BEDROCK: ${AWS_BEARER_TOKEN_BEDROCK:-}
+      AWS_REGION_NAME: ${AWS_REGION:-}
+      AWS_REGION: ${AWS_REGION:-}
       COPILOT_AUTO_UPDATE: "false"
       COPILOT_HOME: /home/openhands/.openhands/copilot
       DO_NOT_TRACK: "1"
