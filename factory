@@ -176,7 +176,7 @@ cmd_help() {
 ./factory up              build, start and configure everything (safe to repeat)
 ./factory down            stop everything; data is kept
 ./factory status          show what is running
-./factory test            check each part, including a real Copilot call
+./factory test            check each part, including a real AI provider call
 ./factory open            how to reach the web page
 ./factory key             print the key the web page asks for
 ./factory logs [service]  follow the logs
