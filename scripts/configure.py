@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Point OpenHands at Copilot, Claude, Bedrock and, if enabled, at the Atlassian connector.
+"""Point OpenHands at the AI providers and, if enabled, at the Atlassian connector.
 
 Run by ./factory up. Safe to repeat. Standard library only.
 The OpenHands key comes in through OPENHANDS_KEY so it stays out of `ps`.
@@ -57,7 +57,7 @@ def main():
         call("POST", "/api/profiles/claude", {"llm": {"model": model, "api_key": key}})
         save_agent("claude", {"agent_kind": "openhands", "llm_profile_ref": "claude"})
 
-    # The same agent, with Claude served by AWS Bedrock.
+    # The same agent served by AWS Bedrock.
     bedrock_key = os.environ.get("AWS_BEARER_TOKEN_BEDROCK")
     if bedrock_key and os.environ.get("BEDROCK_MODEL_ID"):
         model = "bedrock/" + os.environ["BEDROCK_MODEL_ID"]

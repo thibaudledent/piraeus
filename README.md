@@ -73,5 +73,5 @@ Git holds the setup. It does not hold `.env` or the agents' data, so copy those 
 - Agents run commands inside their container without asking. They also have internet access and can read the AI provider token. Do not give them production credentials.
 - To upgrade, change `versions.env`, then run `./factory backup && ./factory up && ./factory test`.
 - To use the Claude API, set `ANTHROPIC_API_KEY` in `.env` and run `./factory up && ./factory test`. This adds a `claude` agent, billed per use by Anthropic. Choose between agents on the web page (pick the `default` agent for Claude and add an Anthropic key to it).
-- To use Claude through AWS Bedrock, set `AWS_BEARER_TOKEN_BEDROCK`, `AWS_REGION` and `BEDROCK_MODEL_ID` in `.env` and run `./factory up && ./factory test`. This adds a `bedrock` agent, billed by AWS. It needs a recent LiteLLM inside OpenHands (see `./factory test`).
+- To use AWS Bedrock, set `AWS_BEARER_TOKEN_BEDROCK`, `AWS_REGION` and `BEDROCK_MODEL_ID` in `.env` and run `./factory up && ./factory test`. This adds a `bedrock` agent, billed by AWS. It needs a recent LiteLLM inside OpenHands (see `./factory test`).
 - `./factory help` lists every command.
