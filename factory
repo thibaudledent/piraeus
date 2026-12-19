@@ -1,0 +1,185 @@
+#!/usr/bin/env bash
+# Runs the software factory. `./factory help` lists the commands.
+set -euo pipefail
+cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
+
+REPO=/projects/software-factory          # the agents' own copy, inside the container
+PROJECT=software-factory                 # must match "name:" in compose.yaml
+
+die() { echo "factory: $*" >&2; exit 1; }
+
+if docker info >/dev/null 2>&1; then DOCKER=(docker); else DOCKER=(sudo docker); fi
+[ -f .env ] || die "no .env file yet. Run ./install.sh first."
+
+# Read one value from .env without executing the file.
+setting() { sed -n "s/^$1=//p" .env | tail -n 1 | sed -e "s/^[\"']//" -e "s/[\"'][[:space:]]*$//"; }
+
+compose() {
+  local profile=()
+  [ -z "$(setting JIRA_URL)" ] || profile=(--profile atlassian)
+  "${DOCKER[@]}" compose --env-file versions.env --env-file .env "${profile[@]}" "$@"
+}
+
+agent() { compose exec -T openhands "$@"; }
+
+api_key() { agent cat /home/openhands/.openhands/agent-canvas/api-key.txt; }
+
+port() { local p; p=$(setting FACTORY_PORT); echo "${p:-8000}"; }
+
+require_commit() {
+  git rev-parse --verify -q main >/dev/null || die "this folder needs a 'main' branch with a commit first."
+}
+
+cmd_up() {
+  [ -n "$(setting COPILOT_GITHUB_TOKEN)" ] || echo "Note: COPILOT_GITHUB_TOKEN is empty in .env, so Copilot cannot answer yet."
+  compose build
+  if ! compose up --detach --wait --wait-timeout 300 --remove-orphans; then
+    compose logs --tail 20
+    die "a service did not start; its last messages are above."
+  fi
+  OPENHANDS_KEY=$(api_key) FACTORY_PORT=$(port) JIRA_URL=$(setting JIRA_URL) \
+    COPILOT_MODEL_ID=$(setting COPILOT_MODEL_ID) python3 scripts/configure.py
+  if git rev-parse --verify -q main >/dev/null; then cmd_sync; fi
+  echo
+  cmd_open
+}
+
+cmd_open() {
+  cat <<TEXT
+1. On your laptop:  ssh -N -L $(port):127.0.0.1:$(port) $(id -un)@<this-server>
+2. In the browser:  http://localhost:$(port)/canvas
+3. Key to paste:    run ./factory key
+TEXT
+}
+
+cmd_key() { api_key; echo; }
+
+# Ask the connector a real question, the way an agent would.
+atlassian_search() { # tool, argument name, query
+  compose exec -T atlassian python - "$@" <<'PY'
+import asyncio, sys
+from fastmcp import Client
+
+async def main(tool, name, query):
+    async with Client("http://127.0.0.1:9000/mcp") as client:
+        await client.call_tool(tool, {name: query, "limit": 1})
+
+try:
+    asyncio.run(main(*sys.argv[1:]))
+except Exception as error:
+    sys.exit(str(error))
+PY
+}
+
+cmd_test() {
+  local failed=0
+  check() { # label, command...
+    local label=$1 out; shift
+    if out=$("$@" 2>&1); then echo "ok    $label"; else echo "FAIL  $label"; echo "$out" | tail -n 5 | sed 's/^/      /'; failed=1; fi
+  }
+  check "OpenHands is healthy" curl -fsS --noproxy '*' -o /dev/null "http://127.0.0.1:$(port)/health"
+  check "Copilot CLI is installed" agent copilot --version
+  check "Copilot answers (uses a little credit)" agent sh -c 'cd /tmp && copilot -p "Reply with the single word OK." --no-ask-user'
+  [ -z "$(setting JIRA_URL)" ] || check "Jira answers" atlassian_search jira_search jql "created >= -365d"
+  [ -z "$(setting CONFLUENCE_URL)" ] || [ -z "$(setting JIRA_URL)" ] ||
+    check "Confluence answers" atlassian_search confluence_search query "type = page"
+  return "$failed"
+}
+
+# Git traffic with the agents goes through bundles, and every command on their
+# copy runs in the container. A repository they control can then never run
+# anything on this server.
+cmd_sync() {
+  require_commit
+  git bundle create -q - main | agent sh -c "
+    set -e
+    cat > /tmp/live.bundle
+    if [ -d $REPO/.git ]; then
+      git -C $REPO fetch -q /tmp/live.bundle +main:refs/remotes/live/main
+    else
+      git clone -q --origin live --branch main /tmp/live.bundle $REPO
+    fi
+    rm /tmp/live.bundle"
+  echo "Agents can see your latest main as 'live/main' in $REPO."
+}
+
+cmd_review() {
+  require_commit
+  local bundle status=0 branch
+  bundle=$(mktemp)
+  # shellcheck disable=SC2064
+  trap "rm -f '$bundle'" EXIT
+  agent sh -c "git -C $REPO bundle create -q - --branches" > "$bundle" || status=$?
+  [ "$status" -eq 0 ] || die "could not read the agents' repository. Run ./factory sync first."
+  git fetch -q --no-tags --prune "$bundle" '+refs/heads/*:refs/remotes/agent/*'
+  if [ $# -eq 0 ]; then
+    branch=$(git branch --remotes --no-merged main --list 'agent/*')
+    [ -n "$branch" ] || { echo "The agents have no unmerged branches."; return; }
+    echo "Branches with work you have not merged:"
+    echo "$branch"
+    echo "Read one with: ./factory review <branch>"
+  else
+    branch=agent/${1#agent/}
+    git rev-parse --verify -q "refs/remotes/$branch" >/dev/null || die "there is no branch $branch."
+    git diff --stat "main...$branch"
+    git diff "main...$branch"
+    echo
+    echo "To accept: git merge $branch && ./factory up && git push"
+  fi
+}
+
+cmd_backup() {
+  local file
+  file="backups/factory-$(date +%Y%m%d-%H%M%S).tar.gz"
+  mkdir -p backups && chmod 700 backups
+  compose stop
+  (umask 077; "${DOCKER[@]}" run --rm --user 0 --entrypoint tar --network none \
+    -v "${PROJECT}_openhands-state:/data/state:ro" -v "${PROJECT}_projects:/data/projects:ro" \
+    "$(compose config --images openhands)" -czf - -C /data state projects > "$file.part")
+  mv "$file.part" "$file"
+  compose up --detach --wait --wait-timeout 300
+  echo "Saved $file. It contains secrets and code: keep it private."
+}
+
+cmd_restore() {
+  [ -f "${1:-}" ] || die "usage: ./factory restore backups/<file>.tar.gz"
+  local answer
+  read -r -p "This replaces all current agent data and projects. Type 'replace' to go on: " answer
+  [ "$answer" = replace ] || die "nothing was changed."
+  gzip -t "$1" || die "$1 is damaged; nothing was changed."
+  compose build openhands
+  compose up --no-start
+  compose stop
+  "${DOCKER[@]}" run --rm -i --user 0 --entrypoint sh --network none \
+    -v "${PROJECT}_openhands-state:/data/state" -v "${PROJECT}_projects:/data/projects" \
+    "$(compose config --images openhands)" -c \
+    'find /data/state /data/projects -mindepth 1 -delete && tar -xzpf - -C /data' < "$1"
+  cmd_up
+}
+
+cmd_help() {
+  cat <<'TEXT'
+./factory up              build, start and configure everything (safe to repeat)
+./factory down            stop everything; data is kept
+./factory status          show what is running
+./factory test            check each part, including a real Copilot call
+./factory open            how to reach the web page
+./factory key             print the key the web page asks for
+./factory logs [service]  follow the logs
+./factory shell           open a shell in the agent container
+./factory sync            give the agents your latest main
+./factory review [branch] list the agents' branches, or show one
+./factory backup          save agent data and projects to backups/
+./factory restore <file>  load a backup, replacing what is there
+TEXT
+}
+
+command=${1:-help}; [ $# -eq 0 ] || shift
+case "$command" in
+  up|test|open|key|sync|review|backup|restore|help) "cmd_$command" "$@" ;;
+  down) compose down --remove-orphans ;;
+  status) compose ps ;;
+  logs) compose logs --follow --tail 100 "$@" ;;
+  shell) compose exec openhands bash ;;
+  *) cmd_help; exit 2 ;;
+esac

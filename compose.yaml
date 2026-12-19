@@ -1,0 +1,82 @@
+name: software-factory
+
+services:
+  openhands:
+    image: software-factory/openhands:${OPENHANDS_VERSION}-copilot-${COPILOT_CLI_VERSION}
+    build:
+      context: docker/openhands
+      args:
+        OPENHANDS_VERSION: ${OPENHANDS_VERSION}
+        COPILOT_CLI_VERSION: ${COPILOT_CLI_VERSION}
+    restart: unless-stopped
+    # Loopback only. Docker bypasses ufw, so never change this to 0.0.0.0.
+    ports:
+      - "127.0.0.1:${FACTORY_PORT:-8000}:8000"
+    environment:
+      COPILOT_GITHUB_TOKEN: ${COPILOT_GITHUB_TOKEN:-}
+      COPILOT_AUTO_UPDATE: "false"
+      COPILOT_HOME: /home/openhands/.openhands/copilot
+      DO_NOT_TRACK: "1"
+      VITE_DO_NOT_TRACK: "1"
+    volumes:
+      - openhands-state:/home/openhands/.openhands
+      - projects:/projects
+    networks: [factory]
+    # The container is the safety boundary: agents run commands in it unprompted.
+    # Never add the Docker socket, host folders or "privileged" here.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${OPENHANDS_MEMORY:-6g}
+    pids_limit: 2048
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "--noproxy", "*", "http://127.0.0.1:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 120s
+    logging: &logging
+      driver: json-file
+      options: {max-size: 10m, max-file: "3"}
+
+  # Holds the Atlassian token so the agent container never sees it.
+  atlassian:
+    profiles: [atlassian]
+    image: software-factory/atlassian:${MCP_ATLASSIAN_VERSION}
+    build:
+      context: docker/atlassian
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE}
+        MCP_ATLASSIAN_VERSION: ${MCP_ATLASSIAN_VERSION}
+    restart: unless-stopped
+    environment:
+      JIRA_URL: ${JIRA_URL:-}
+      JIRA_USERNAME: ${ATLASSIAN_EMAIL:-}
+      JIRA_API_TOKEN: ${ATLASSIAN_API_TOKEN:-}
+      JIRA_PROJECTS_FILTER: ${JIRA_PROJECTS:-}
+      CONFLUENCE_URL: ${CONFLUENCE_URL:-}
+      CONFLUENCE_USERNAME: ${ATLASSIAN_EMAIL:-}
+      CONFLUENCE_API_TOKEN: ${ATLASSIAN_API_TOKEN:-}
+      CONFLUENCE_SPACES_FILTER: ${CONFLUENCE_SPACES:-}
+      READ_ONLY_MODE: ${ATLASSIAN_READ_ONLY:-true}
+      TOOLSETS: default
+      # Lets agents use the token above without sending their own. Safe only
+      # because this service has no published port.
+      ALLOW_GLOBAL_CRED_FALLBACK: "true"
+    networks: [factory]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:9000/healthz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    logging: *logging
+
+networks:
+  factory:
+
+volumes:
+  openhands-state:
+  projects:
