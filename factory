@@ -42,7 +42,7 @@ bedrock_answers() {
     curl -sS --fail-with-body --max-time 60 --config - \
       "https://bedrock-runtime.$(setting AWS_REGION).amazonaws.com/model/$(setting BEDROCK_MODEL_ID)/converse" \
       -H "content-type: application/json" \
-      -d '{"messages":[{"role":"user","content":[{"text":"ping"}]}],"inferenceConfig":{"maxTokens":1}}'
+      -d '{"messages":[{"role":"user","content":[{"text":"ping"}]}],"inferenceConfig":{"maxTokens":64}}'
 }
 
 require_commit() {
