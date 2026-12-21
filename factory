@@ -182,6 +182,8 @@ cmd_restore() {
   cmd_up
 }
 
+cmd_cache() { agent python3 - "$@" < scripts/cache_report.py; }
+
 cmd_help() {
   cat <<'TEXT'
 ./factory up              build, start and configure everything (safe to repeat)
@@ -194,6 +196,7 @@ cmd_help() {
 ./factory shell           open a shell in the agent container
 ./factory sync            give the agents your latest main
 ./factory review [branch] list the agents' branches, or show one
+./factory cache [id]      show prompt-cache hit rate and cost of a conversation
 ./factory backup          save agent data and projects to backups/
 ./factory restore <file>  load a backup, replacing what is there
 TEXT
@@ -201,7 +204,7 @@ TEXT
 
 command=${1:-help}; [ $# -eq 0 ] || shift
 case "$command" in
-  up|test|open|key|sync|review|backup|restore|help) "cmd_$command" "$@" ;;
+  up|test|open|key|sync|review|cache|backup|restore|help) "cmd_$command" "$@" ;;
   down) compose down --remove-orphans ;;
   status) compose ps ;;
   logs) compose logs --follow --tail 100 "$@" ;;

@@ -61,7 +61,10 @@ def main():
     bedrock_key = os.environ.get("AWS_BEARER_TOKEN_BEDROCK")
     if bedrock_key and os.environ.get("BEDROCK_MODEL_ID"):
         model = "bedrock/" + os.environ["BEDROCK_MODEL_ID"]
-        call("POST", "/api/profiles/bedrock", {"llm": {"model": model, "api_key": bedrock_key}})
+        call("POST", "/api/profiles/bedrock", {"llm": {
+            "model": model, "api_key": bedrock_key,
+            "caching_prompt": True,  # Bedrock caches only what is explicitly marked
+        }})
         save_agent("bedrock", {"agent_kind": "openhands", "llm_profile_ref": "bedrock"})
 
     # null removes the entry, so clearing JIRA_URL also unplugs the connector.
