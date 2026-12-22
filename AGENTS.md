@@ -23,7 +23,8 @@ This repository is the factory you are running in. Your task is to extend it, on
 ## Checks you can run
 
 ```bash
-bash -n factory install.sh
+bash -n factory
+bash -n install.sh
 python3 -m py_compile scripts/*.py
 ```
 
