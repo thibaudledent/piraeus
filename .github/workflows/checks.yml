@@ -1,0 +1,24 @@
+# Runs the checks from AGENTS.md on every pull request. The factory's bot tokens
+# have no Workflows permission, so agents cannot change this file.
+name: checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Shell syntax
+        run: bash -n factory install.sh
+      - name: Python syntax
+        run: python3 -m py_compile scripts/*.py
