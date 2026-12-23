@@ -64,6 +64,15 @@ def main():
         call("POST", "/api/profiles/bedrock", {"llm": {"model": model, "api_key": bedrock_key}})
         save_agent("bedrock", {"agent_kind": "openhands", "llm_profile_ref": "bedrock"})
 
+    # Hard limits for every new conversation started from the web page. One that
+    # reaches a limit stops with status "error"; its history and cost are kept.
+    limits = {
+        "max_iterations": int(os.environ.get("TASK_MAX_ITERATIONS") or 100),
+        "max_budget_per_run": float(os.environ.get("TASK_MAX_BUDGET_USD") or 8),
+    }
+    call("PATCH", "/api/settings", {"conversation_settings_diff": limits})
+    print(f"Task limits: {limits['max_iterations']} iterations, ${limits['max_budget_per_run']:g}.")
+
     # null removes the entry, so clearing JIRA_URL also unplugs the connector.
     enabled = bool(os.environ.get("JIRA_URL"))
     server = {"url": "http://atlassian:9000/mcp", "transport": "http"} if enabled else None
