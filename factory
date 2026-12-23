@@ -60,7 +60,9 @@ cmd_up() {
   OPENHANDS_KEY=$(api_key) FACTORY_PORT=$(port) JIRA_URL=$(setting JIRA_URL) \
     COPILOT_MODEL_ID=$(setting COPILOT_MODEL_ID) ANTHROPIC_API_KEY=$(setting ANTHROPIC_API_KEY) \
     CLAUDE_MODEL_ID=$(claude_model) \
-    AWS_BEARER_TOKEN_BEDROCK=$(setting AWS_BEARER_TOKEN_BEDROCK) BEDROCK_MODEL_ID=$(setting BEDROCK_MODEL_ID) python3 scripts/configure.py
+    AWS_BEARER_TOKEN_BEDROCK=$(setting AWS_BEARER_TOKEN_BEDROCK) BEDROCK_MODEL_ID=$(setting BEDROCK_MODEL_ID) \
+    TASK_MAX_ITERATIONS=$(setting TASK_MAX_ITERATIONS) TASK_MAX_BUDGET_USD=$(setting TASK_MAX_BUDGET_USD) \
+    python3 scripts/configure.py
   if git rev-parse --verify -q main >/dev/null; then cmd_sync; fi
   echo
   cmd_open
