@@ -49,6 +49,28 @@ git push
 
 **Read the changes before you merge.** Agents cannot touch your server, but what you merge into `factory`, `install.sh`, `compose.yaml`, `docker/` or `scripts/` runs on it with your rights.
 
+## Add a project
+
+**A new project never needs a change in this repository.** The factory provides the agents, their limits and the network. A project brings the rest, in its own repository:
+
+| The project provides | Why |
+|---|---|
+| `AGENTS.md` | what to build, the rules, and how work is done |
+| One command that runs its checks | the agent runs it before it hands over its work. It also installs the languages and SDKs it needs, without `sudo`, in the agent's home folder |
+| A CI workflow | the independent check that decides whether a change can be merged |
+| Helper containers (optional) | for example a database. You start them, not the agents |
+
+Agents can reach a helper container by its service name when the project's own compose file joins the factory's network:
+
+```yaml
+networks:
+  default:
+    name: software-factory_factory
+    external: true
+```
+
+Tools in the agent's home folder disappear when the image is rebuilt, so the check command must be able to install them again.
+
 ## Jira and Confluence
 
 Fill in the Atlassian lines in `.env`, then run `./factory up && ./factory test`.

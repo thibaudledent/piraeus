@@ -14,6 +14,7 @@ This repository is the factory you are running in. Your task is to extend it, on
 
 - Never weaken the safety limits in `compose.yaml`: no Docker socket, no host folders, no `privileged`, no ports outside `127.0.0.1`.
 - Never commit a secret. New settings go in `.env.example` with an empty value and a comment.
+- Keep the factory generic. Never add a language, SDK, device or service that only one project needs: it belongs in that project's repository (see "Add a project" in `README.md`).
 - Pin every version, in `versions.env`.
 - Use only open-source parts. The Copilot CLI is the one agreed exception.
 - People approve merges and releases. Do not build a way around that.
